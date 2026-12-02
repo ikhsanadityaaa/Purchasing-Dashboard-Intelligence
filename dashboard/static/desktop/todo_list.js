@@ -8,44 +8,60 @@
   'use strict';
 
   const STORAGE_KEY = 'po-monitoring:todo-list:locked-prefs-v2';
-  const COL_WIDTHS_KEY = 'po-monitoring:todo-list:col-widths-v1';
+  const COL_WIDTHS_KEY = 'po-monitoring:todo-list:col-widths-v2';
 
   const DEFAULT_SO_COL_WIDTHS = {
-    'No': 54,
+    'No': 52,
     'SO Status & Prioritas': 210,
     'Aging': 74,
-    'SO Create Date': 112,
-    'Req. Dlv. Date': 112,
-    'PIC': 82,
+    'Day': 68,
+    'SO Create Date': 110,
     'SO No.': 114,
-    'Item': 116,
-    'PO No.': 132,
-    'Op. Unit Nm.': 220,
-    'Vendor': 190,
-    'Prod. ID': 102,
+    'SO Item': 118,
+    'PO No.': 130,
+    'PIC': 84,
+    'Product ID': 106,
     'Product Name': 210,
     'Specification': 230,
-    'Qty': 76,
-    'Amount (IDR)': 136,
-    'Remarks': 180,
+    'Manufacturer Name': 160,
+    'SO Quantity': 84,
+    'Sales Unit': 74,
+    'Operation Unit Name': 210,
+    'Vendor ID': 96,
+    'Vendor Name': 185,
+    'Currency': 74,
+    'Sales Price': 124,
+    'Sales Amount': 132,
+    'Pur. Currency': 88,
+    'Pur. Price': 124,
+    'Pur. Amt (IDR)': 136,
+    'Delivery Memo': 190,
+    'Plan Date': 106,
+    'Remarks': 200,
   };
 
   const DEFAULT_IR_COL_WIDTHS = {
-    'No': 54,
+    'No': 52,
     'Proc. Status & Prioritas': 210,
     'Aging': 74,
     'Req. Date': 104,
-    'Op. Unit / Client': 220,
-    'PIC': 82,
-    'Req. No.': 116,
-    'Origin Nm.': 120,
-    'Stock No.': 110,
+    'Existing Owner': 142,
+    'Op. Unit Nm.': 200,
+    'Category': 160,
+    'PIC': 84,
+    'Req. No': 124,
+    'Origin Nm.': 126,
+    'Pre-Reg. ID': 114,
     'Prod. ID': 104,
     'Prod. Nm.': 200,
-    'Spec.': 230,
-    'Mfr. Nm.': 160,
+    'Spec.': 220,
+    'Mfr. Nm.': 155,
     'Unit': 74,
-    'Remarks': 180,
+    'Stock No.': 110,
+    'Req. Owner': 120,
+    'Req. by': 150,
+    'Sales PIC Nm.': 150,
+    'Remarks': 200,
   };
 
   function loadColWidths() {
@@ -385,19 +401,19 @@
     const [openPopover, setOpenPopover] = React.useState(null);
     const [soFilterDrawerOpen, setSoFilterDrawerOpen] = React.useState(false);
     const [irFilterDrawerOpen, setIrFilterDrawerOpen] = React.useState(false);
-    const [activeSoCard, setActiveSoCard] = React.useState(null); // null | '__ALL__' | status string
-    const [activeIrCard, setActiveIrCard] = React.useState(null); // null | '__ALL__' | status string
-    const [soMountedCard, setSoMountedCard] = React.useState(null);
+    const [activeSoCards, setActiveSoCards] = React.useState([]); // [] | ['__ALL__'] | [status, ...]
+    const [activeIrCards, setActiveIrCards] = React.useState([]); // [] | ['__ALL__'] | [status, ...]
+    const [soMountedCards, setSoMountedCards] = React.useState([]);
     const [soExpanded, setSoExpanded] = React.useState(false);
     const [soSettled, setSoSettled] = React.useState(false);
-    const [irMountedCard, setIrMountedCard] = React.useState(null);
+    const [irMountedCards, setIrMountedCards] = React.useState([]);
     const [irExpanded, setIrExpanded] = React.useState(false);
     const [irSettled, setIrSettled] = React.useState(false);
 
     // Smooth accordion mount/unmount lifecycle for Pending Delivery table
     React.useEffect(() => {
-      if (activeSoCard) {
-        setSoMountedCard(activeSoCard);
+      if (activeSoCards.length > 0) {
+        setSoMountedCards(activeSoCards);
         setSoSettled(false);
         let settleTimer = null;
         const raf = window.requestAnimationFrame(() => {
@@ -413,15 +429,15 @@
       } else {
         setSoSettled(false);
         setSoExpanded(false);
-        const t = window.setTimeout(() => setSoMountedCard(null), 430);
+        const t = window.setTimeout(() => setSoMountedCards([]), 430);
         return () => window.clearTimeout(t);
       }
-    }, [activeSoCard]);
+    }, [activeSoCards]);
 
     // Smooth accordion mount/unmount lifecycle for Item Registration table
     React.useEffect(() => {
-      if (activeIrCard) {
-        setIrMountedCard(activeIrCard);
+      if (activeIrCards.length > 0) {
+        setIrMountedCards(activeIrCards);
         setIrSettled(false);
         let settleTimer = null;
         const raf = window.requestAnimationFrame(() => {
@@ -437,10 +453,10 @@
       } else {
         setIrSettled(false);
         setIrExpanded(false);
-        const t = window.setTimeout(() => setIrMountedCard(null), 430);
+        const t = window.setTimeout(() => setIrMountedCards([]), 430);
         return () => window.clearTimeout(t);
       }
-    }, [activeIrCard]);
+    }, [activeIrCards]);
     const [colWidths, setColWidths] = React.useState(() => loadColWidths());
     const resizingRef = React.useRef(false);
     const [dragInfo, setDragInfo] = React.useState(null); // { kind: 'so'|'proc', status: string } | null
@@ -612,8 +628,10 @@
             so_vendors: soVendors,
             ir_clients: irClients,
             ir_vendors: irVendors,
-            so_status_filter: activeSoCard && activeSoCard !== '__ALL__' ? activeSoCard : '',
-            ir_status_filter: activeIrCard && activeIrCard !== '__ALL__' ? activeIrCard : '',
+            so_status_filters: activeSoCards.filter((x) => x && x !== '__ALL__'),
+            ir_status_filters: activeIrCards.filter((x) => x && x !== '__ALL__'),
+            so_status_filter: activeSoCards.length === 1 && activeSoCards[0] !== '__ALL__' ? activeSoCards[0] : '',
+            ir_status_filter: activeIrCards.length === 1 && activeIrCards[0] !== '__ALL__' ? activeIrCards[0] : '',
             so_page: soPage,
             so_per_page: soPerPage,
             ir_page: irPage,
@@ -649,8 +667,8 @@
       soVendors,
       irClients,
       irVendors,
-      activeSoCard,
-      activeIrCard,
+      activeSoCards,
+      activeIrCards,
       soPage,
       soPerPage,
       irPage,
@@ -788,20 +806,30 @@
         headers = [
           'Prioritas',
           'SO Status',
-          'Aging (Days)',
+          'Aging',
+          'Day',
           'SO Create Date',
-          'Req. Dlv. Date',
-          'PIC',
           'SO Number',
           'SO Item',
           'PO Number',
-          'Op. Unit Nm.',
-          'Vendor',
+          'PIC',
           'Product ID',
           'Product Name',
           'Specification',
-          'Qty',
-          'Amount (IDR)',
+          'Manufacturer Name',
+          'SO Quantity',
+          'Sales Unit',
+          'Operation Unit Name',
+          'Vendor ID',
+          'Vendor Name',
+          'Currency',
+          'Sales Price',
+          'Sales Amount',
+          'Pur. Currency',
+          'Pur. Price',
+          'Pur. Amt (IDR)',
+          'Delivery Memo',
+          'Plan Date',
           'Remarks',
         ];
         lines = [headers.map(escCsv).join(',')];
@@ -810,20 +838,30 @@
             [
               r.is_priority ? 'Prio #' + r.priority_rank : 'Reguler',
               r.status,
+              r.aging_label || '',
               r.age_days,
               r.create_date,
-              r.target_date,
-              r.pic,
               r.so_number,
               r.so_item,
               r.secondary_no,
-              r.client_or_unit,
-              r.vendor_or_mfr,
+              r.pic,
               r.product_id,
               r.product_name,
               r.specification,
+              r.manufacturer_name || '',
               r.qty,
-              r.amount_idr || 0,
+              r.sales_unit || '',
+              r.client_or_unit,
+              r.vendor_id || '',
+              r.vendor_name || r.vendor_or_mfr || '',
+              r.currency || 'IDR',
+              r.sales_price || 0,
+              r.sales_amount || 0,
+              r.purchasing_currency || 'IDR',
+              r.purchasing_price || 0,
+              r.purchasing_amount_idr || r.amount_idr || 0,
+              r.delivery_memo || '',
+              r.target_date,
               r.remarks,
             ]
               .map(escCsv)
@@ -836,16 +874,22 @@
           'Proc. Status',
           'Aging (Days)',
           'Req. Date',
-          'Op. Unit / Client',
+          'Existing Owner',
+          'Op. Unit Nm.',
+          'Category',
           'PIC',
-          'Req. No.',
+          'Req. No',
           'Origin Nm.',
-          'Stock No.',
-          'Product ID',
-          'Product Name',
-          'Specification',
-          'Manufacturer',
+          'Pre-Reg. ID',
+          'Prod. ID',
+          'Prod. Nm.',
+          'Spec.',
+          'Mfr. Nm.',
           'Unit',
+          'Stock No.',
+          'Req. Owner',
+          'Req. by',
+          'Sales PIC Nm.',
           'Remarks',
         ];
         lines = [headers.map(escCsv).join(',')];
@@ -856,16 +900,22 @@
               r.status,
               r.age_days,
               r.create_date,
+              r.existing_owner || '',
               r.client_or_unit,
+              r.category || '',
               r.pic,
               r.so_number,
               r.origin_nm || '',
-              r.so_item,
+              r.pre_reg_recomm_id || '',
               r.product_id,
               r.product_name,
               r.specification,
               r.vendor_or_mfr,
               r.odr_unit,
+              r.so_item,
+              r.req_owner || '',
+              r.req_by || '',
+              r.sales_pic_name || '',
               r.remarks,
             ]
               .map(escCsv)
@@ -911,23 +961,81 @@
 
     const activePicLabel = selectedPics.length === 1 ? selectedPics[0] : 'Semua PIC';
 
-    const handleSelectStatusCard = (kind, cardKey) => {
+    const handleSaveRemarks = React.useCallback(async (kind, rowId, nextVal) => {
+      const val = String(nextVal || '');
+      const url = kind === 'so' ? '/api/data/so/' + rowId : '/api/item-registration/' + rowId;
+      try {
+        const headers = { 'Content-Type': 'application/json', Accept: 'application/json' };
+        if (window.__serveoneDesktopUploadToken) {
+          headers['X-Serveone-Desktop-Upload'] = window.__serveoneDesktopUploadToken;
+        }
+        const res = await fetch(url, {
+          method: 'PUT',
+          credentials: 'same-origin',
+          headers,
+          body: JSON.stringify({ remarks: val }),
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          throw new Error(errData.error || 'Gagal menyimpan remarks (HTTP ' + res.status + ')');
+        }
+        setPayload((prev) => {
+          if (!prev) return prev;
+          const tableKey = kind === 'so' ? 'so_table' : 'ir_table';
+          const tbl = prev[tableKey];
+          if (!tbl || !Array.isArray(tbl.items)) return prev;
+          return Object.assign({}, prev, {
+            [tableKey]: Object.assign({}, tbl, {
+              items: tbl.items.map((row) => (row.id === rowId ? Object.assign({}, row, { remarks: val }) : row)),
+            }),
+          });
+        });
+        showToast('Remarks disimpan');
+      } catch (err) {
+        showToast(err && err.message ? err.message : 'Gagal menyimpan remarks');
+      }
+    }, [showToast]);
+
+    const handleSelectStatusCard = (kind, cardKey, event) => {
+      const isMulti = Boolean(event && (event.ctrlKey || event.metaKey));
+      const applyNext = (prev) => {
+        const list = Array.isArray(prev) ? prev : [];
+        if (cardKey === '__ALL__') {
+          return list.length === 1 && list[0] === '__ALL__' ? [] : ['__ALL__'];
+        }
+        if (isMulti) {
+          const base = list.filter((x) => x !== '__ALL__');
+          return base.includes(cardKey) ? base.filter((x) => x !== cardKey) : base.concat([cardKey]);
+        }
+        if (list.length === 1 && list[0] === cardKey) {
+          return [];
+        }
+        return [cardKey];
+      };
       if (kind === 'so') {
         setSoPage(1);
-        setActiveSoCard((prev) => (prev === cardKey ? null : cardKey));
+        setActiveSoCards(applyNext);
       } else {
         setIrPage(1);
-        setActiveIrCard((prev) => (prev === cardKey ? null : cardKey));
+        setActiveIrCards(applyNext);
       }
     };
 
-    const renderStatusCards = (kind, cards, activeCard) => {
+    const formatActiveCardsLabel = (cards, allLabel) => {
+      if (!cards || !cards.length) return '';
+      if (cards.includes('__ALL__')) return allLabel;
+      if (cards.length === 1) return cards[0];
+      return cards.join(' + ') + ' (' + cards.length + ' status)';
+    };
+
+    const renderStatusCards = (kind, cards, activeCards) => {
       const cfgKind = kind === 'so' ? 'so' : 'proc';
+      const activeList = Array.isArray(activeCards) ? activeCards : [];
       return h(
         'div',
         { className: 'tdl-status-cards-wrap', role: 'group', 'aria-label': kind === 'so' ? 'Status Pending Delivery' : 'Status Item Registration' },
         cards.map((st) => {
-          const isActive = activeCard === st.status;
+          const isActive = activeList.includes(st.status);
           const isRank1 = Boolean(st.priority && st.priority_rank === 1);
           const isPrio = Boolean(st.priority);
           const ov30 = Number(st.overdue_30_count) || 0;
@@ -947,7 +1055,7 @@
                 (isDragging ? ' is-dragging' : '') +
                 (isDragOver ? ' is-drag-over' : ''),
               'aria-pressed': isActive,
-              onClick: () => handleSelectStatusCard(kind, st.status),
+              onClick: (e) => handleSelectStatusCard(kind, st.status, e),
               onDragStart: (e) => {
                 e.dataTransfer.effectAllowed = 'move';
                 try { e.dataTransfer.setData('text/plain', st.status); } catch (_) {}
@@ -979,7 +1087,7 @@
                 setDragInfo(null);
                 setDragOverInfo(null);
               },
-              title: st.status + ' (klik: buka tabel · drag & lepas: ubah urutan prioritas)',
+              title: st.status + ' (klik: buka 1 status · Ctrl+klik: gabung beberapa status · drag & lepas: ubah urutan prioritas)',
             },
             h(
               'div',
@@ -1607,10 +1715,10 @@
           'button',
           {
             type: 'button',
-            className: 'tdl-summary-card is-clickable' + (activeSoCard === '__ALL__' ? ' is-active' : ''),
-            'aria-pressed': activeSoCard === '__ALL__',
+            className: 'tdl-summary-card is-clickable' + (activeSoCards.includes('__ALL__') ? ' is-active' : ''),
+            'aria-pressed': activeSoCards.includes('__ALL__'),
             title: 'Klik untuk menampilkan semua tabel Pending Delivery (Show All)',
-            onClick: () => handleSelectStatusCard('so', '__ALL__'),
+            onClick: (e) => handleSelectStatusCard('so', '__ALL__', e),
           },
           h(
             'div',
@@ -1633,10 +1741,10 @@
           'button',
           {
             type: 'button',
-            className: 'tdl-summary-card is-clickable' + (activeIrCard === '__ALL__' ? ' is-active' : ''),
-            'aria-pressed': activeIrCard === '__ALL__',
+            className: 'tdl-summary-card is-clickable' + (activeIrCards.includes('__ALL__') ? ' is-active' : ''),
+            'aria-pressed': activeIrCards.includes('__ALL__'),
             title: 'Klik untuk menampilkan semua tabel Item Registration (Show All)',
-            onClick: () => handleSelectStatusCard('ir', '__ALL__'),
+            onClick: (e) => handleSelectStatusCard('ir', '__ALL__', e),
           },
           h(
             'div',
@@ -1691,8 +1799,8 @@
               className: 'tdl-select',
               value: selectedPics.length === 1 ? selectedPics[0] : '',
               onChange: (e) => {
-                setActiveSoCard(null);
-                setActiveIrCard(null);
+                setActiveSoCards([]);
+                setActiveIrCards([]);
                 handleTogglePic(e.target.value, true);
               },
             },
@@ -1809,14 +1917,14 @@
             )
           ),
         ),
-        renderStatusCards('so', soStatusCards, activeSoCard),
+        renderStatusCards('so', soStatusCards, activeSoCards),
         h(
           'div',
           { className: 'tdl-accordion' + (soExpanded ? ' is-open' : '') + (soSettled ? ' is-settled' : '') },
           h(
             'div',
             { className: 'tdl-accordion-inner' },
-            soMountedCard
+            soMountedCards.length > 0
               ? h(
                   React.Fragment,
                   null,
@@ -1827,7 +1935,7 @@
                       'span',
                       null,
                       'Menampilkan: ' +
-                        (soMountedCard === '__ALL__' ? 'Show All Pending Delivery' : soMountedCard) +
+                        formatActiveCardsLabel(soMountedCards, 'Show All Pending Delivery') +
                         ' (' +
                         fmtInt(soTable.total) +
                         ' records)'
@@ -1867,7 +1975,7 @@
                         {
                           type: 'button',
                           className: 'tdl-mini-btn',
-                          onClick: () => setActiveSoCard(null),
+                          onClick: () => setActiveSoCards([]),
                         },
                         'Tutup Tabel'
                       ),
@@ -1930,20 +2038,30 @@
                     [
                       ['No', (r, i) => (soTable.page - 1) * soTable.per_page + i + 1],
                       ['SO Status & Prioritas', (r) => r.status],
-                      ['Aging', (r) => r.age_days + 'd'],
+                      ['Aging', (r) => r.aging_label || ''],
+                      ['Day', (r) => r.age_days + 'd'],
                       ['SO Create Date', (r) => fmtDateShort(r.create_date)],
-                      ['Req. Dlv. Date', (r) => fmtDateShort(r.target_date)],
-                      ['PIC', (r) => r.pic],
                       ['SO No.', (r) => r.so_number],
-                      ['Item', (r) => r.so_item],
+                      ['SO Item', (r) => r.so_item],
                       ['PO No.', (r) => r.secondary_no],
-                      ['Op. Unit Nm.', (r) => r.client_or_unit],
-                      ['Vendor', (r) => r.vendor_or_mfr],
-                      ['Prod. ID', (r) => r.product_id],
+                      ['PIC', (r) => r.pic],
+                      ['Product ID', (r) => r.product_id],
                       ['Product Name', (r) => r.product_name],
                       ['Specification', (r) => r.specification],
-                      ['Qty', (r) => r.qty],
-                      ['Amount (IDR)', (r) => r.amount_idr],
+                      ['Manufacturer Name', (r) => r.manufacturer_name || ''],
+                      ['SO Quantity', (r) => r.qty],
+                      ['Sales Unit', (r) => r.sales_unit || ''],
+                      ['Operation Unit Name', (r) => r.client_or_unit],
+                      ['Vendor ID', (r) => r.vendor_id || ''],
+                      ['Vendor Name', (r) => r.vendor_name || r.vendor_or_mfr || ''],
+                      ['Currency', (r) => r.currency || 'IDR'],
+                      ['Sales Price', (r) => r.sales_price || 0],
+                      ['Sales Amount', (r) => r.sales_amount || 0],
+                      ['Pur. Currency', (r) => r.purchasing_currency || 'IDR'],
+                      ['Pur. Price', (r) => r.purchasing_price || 0],
+                      ['Pur. Amt (IDR)', (r) => r.purchasing_amount_idr || r.amount_idr || 0],
+                      ['Delivery Memo', (r) => r.delivery_memo || ''],
+                      ['Plan Date', (r) => fmtDateShort(r.target_date)],
                       ['Remarks', (r) => r.remarks],
                     ].map(([label, getter]) => {
                       const colW = colWidths.so[label] || DEFAULT_SO_COL_WIDTHS[label] || 120;
@@ -1982,7 +2100,7 @@
                     null,
                     h(
                       'td',
-                      { colSpan: 17, className: 'tdl-empty-cell' },
+                      { colSpan: 27, className: 'tdl-empty-cell' },
                       'Memuat data Pending Delivery follow-up...'
                     )
                   )
@@ -1992,7 +2110,7 @@
                     null,
                     h(
                       'td',
-                      { colSpan: 17, className: 'tdl-empty-cell' },
+                      { colSpan: 27, className: 'tdl-empty-cell' },
                       'Tidak ada data Pending Delivery yang cocok dengan filter status/prioritas saat ini.'
                     )
                   )
@@ -2023,22 +2141,56 @@
                       h(
                         'td',
                         { style: { textAlign: 'center' } },
-                        h('span', { className: 'tdl-age-chip ' + ageClass }, item.age_days + 'd')
+                        h('span', { className: 'tdl-age-chip ' + ageClass }, item.aging_label || (item.age_days + 'd'))
                       ),
+                      h('td', { style: { textAlign: 'center', fontWeight: 700, whiteSpace: 'nowrap' } }, item.age_days + 'd'),
                       h('td', { style: { textAlign: 'center', whiteSpace: 'nowrap' } }, fmtDateShort(item.create_date)),
-                      h('td', { style: { textAlign: 'center', whiteSpace: 'nowrap' } }, fmtDateShort(item.target_date)),
-                      h('td', { style: { textAlign: 'center', fontWeight: 800 } }, item.pic || '-'),
                       h('td', { style: { fontFamily: 'monospace', fontWeight: 700, whiteSpace: 'nowrap' } }, item.so_number || '-'),
-                      h('td', { style: { textAlign: 'center', fontFamily: 'monospace' } }, item.so_item || '-'),
+                      h('td', { style: { textAlign: 'center', fontFamily: 'monospace', whiteSpace: 'nowrap' } }, item.so_item || '-'),
                       h('td', { style: { fontFamily: 'monospace', whiteSpace: 'nowrap' } }, item.secondary_no || '-'),
-                      h('td', { style: { minWidth: '150px' } }, item.client_or_unit || '-'),
-                      h('td', { style: { minWidth: '150px' } }, item.vendor_or_mfr || '-'),
-                      h('td', { style: { fontFamily: 'monospace', textAlign: 'center' } }, item.product_id || '-'),
+                      h('td', { style: { textAlign: 'center', fontWeight: 800 } }, item.pic || '-'),
+                      h('td', { style: { fontFamily: 'monospace', textAlign: 'center', whiteSpace: 'nowrap' } }, item.product_id || '-'),
                       h('td', { style: { minWidth: '180px', fontWeight: 600 } }, item.product_name || '-'),
                       h('td', { style: { minWidth: '180px', maxWidth: '280px' } }, item.specification || '-'),
+                      h('td', { style: { minWidth: '130px' } }, item.manufacturer_name || '-'),
                       h('td', { style: { textAlign: 'right', fontWeight: 700 } }, fmtInt(item.qty)),
-                      h('td', { style: { textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' } }, fmtFullIdr(item.amount_idr)),
-                      h('td', { style: { minWidth: '140px', maxWidth: '220px' } }, item.remarks || '-')
+                      h('td', { style: { textAlign: 'center', whiteSpace: 'nowrap' } }, item.sales_unit || '-'),
+                      h('td', { style: { minWidth: '150px' } }, item.client_or_unit || '-'),
+                      h('td', { style: { fontFamily: 'monospace', textAlign: 'center', whiteSpace: 'nowrap' } }, item.vendor_id || '-'),
+                      h('td', { style: { minWidth: '150px' } }, item.vendor_name || item.vendor_or_mfr || '-'),
+                      h('td', { style: { textAlign: 'center', whiteSpace: 'nowrap' } }, item.currency || 'IDR'),
+                      h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, fmtInt(item.sales_price || 0)),
+                      h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, fmtInt(item.sales_amount || 0)),
+                      h('td', { style: { textAlign: 'center', whiteSpace: 'nowrap' } }, item.purchasing_currency || 'IDR'),
+                      h('td', { style: { textAlign: 'right', whiteSpace: 'nowrap' } }, fmtInt(item.purchasing_price || 0)),
+                      h('td', { style: { textAlign: 'right', fontWeight: 700, whiteSpace: 'nowrap' } }, fmtFullIdr(item.purchasing_amount_idr || item.amount_idr)),
+                      h('td', { style: { minWidth: '140px', maxWidth: '240px' } }, item.delivery_memo || '-'),
+                      h('td', { style: { textAlign: 'center', whiteSpace: 'nowrap' } }, fmtDateShort(item.target_date)),
+                      h(
+                        'td',
+                        { className: 'tdl-remarks-cell' },
+                        h('input', {
+                          type: 'text',
+                          key: item.uid + ':' + (item.remarks || ''),
+                          className: 'tdl-remarks-input',
+                          defaultValue: item.remarks || '',
+                          placeholder: 'Isi remarks...',
+                          'aria-label': 'Remarks SO ' + (item.so_number || item.id),
+                          onBlur: (e) => {
+                            const v = e.target.value;
+                            if ((v || '') !== (item.remarks || '')) {
+                              handleSaveRemarks('so', item.id, v);
+                            }
+                          },
+                          onKeyDown: (e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                            if (e.key === 'Escape') {
+                              e.currentTarget.value = item.remarks || '';
+                              e.currentTarget.blur();
+                            }
+                          },
+                        })
+                      )
                     );
                   })
             )
@@ -2074,14 +2226,14 @@
             )
           ),
         ),
-        renderStatusCards('ir', irStatusCards, activeIrCard),
+        renderStatusCards('ir', irStatusCards, activeIrCards),
         h(
           'div',
           { className: 'tdl-accordion' + (irExpanded ? ' is-open' : '') + (irSettled ? ' is-settled' : '') },
           h(
             'div',
             { className: 'tdl-accordion-inner' },
-            irMountedCard
+            irMountedCards.length > 0
               ? h(
                   React.Fragment,
                   null,
@@ -2092,7 +2244,7 @@
                       'span',
                       null,
                       'Menampilkan: ' +
-                        (irMountedCard === '__ALL__' ? 'Show All Item Registration' : irMountedCard) +
+                        formatActiveCardsLabel(irMountedCards, 'Show All Item Registration') +
                         ' (' +
                         fmtInt(irTable.total) +
                         ' records)'
@@ -2132,7 +2284,7 @@
                         {
                           type: 'button',
                           className: 'tdl-mini-btn',
-                          onClick: () => setActiveIrCard(null),
+                          onClick: () => setActiveIrCards([]),
                         },
                         'Tutup Tabel'
                       ),
@@ -2197,16 +2349,22 @@
                       ['Proc. Status & Prioritas', (r) => r.status],
                       ['Aging', (r) => r.age_days + 'd'],
                       ['Req. Date', (r) => fmtDateShort(r.create_date)],
-                      ['Op. Unit / Client', (r) => r.client_or_unit],
+                      ['Existing Owner', (r) => r.existing_owner || ''],
+                      ['Op. Unit Nm.', (r) => r.client_or_unit],
+                      ['Category', (r) => r.category || ''],
                       ['PIC', (r) => r.pic],
-                      ['Req. No.', (r) => r.so_number],
+                      ['Req. No', (r) => r.so_number],
                       ['Origin Nm.', (r) => r.origin_nm || ''],
-                      ['Stock No.', (r) => r.so_item],
+                      ['Pre-Reg. ID', (r) => r.pre_reg_recomm_id || ''],
                       ['Prod. ID', (r) => r.product_id],
                       ['Prod. Nm.', (r) => r.product_name],
                       ['Spec.', (r) => r.specification],
                       ['Mfr. Nm.', (r) => r.vendor_or_mfr],
                       ['Unit', (r) => r.odr_unit],
+                      ['Stock No.', (r) => r.so_item],
+                      ['Req. Owner', (r) => r.req_owner || ''],
+                      ['Req. by', (r) => r.req_by || ''],
+                      ['Sales PIC Nm.', (r) => r.sales_pic_name || ''],
                       ['Remarks', (r) => r.remarks],
                     ].map(([label, getter]) => {
                       const colW = colWidths.ir[label] || DEFAULT_IR_COL_WIDTHS[label] || 120;
@@ -2245,7 +2403,7 @@
                     null,
                     h(
                       'td',
-                      { colSpan: 15, className: 'tdl-empty-cell' },
+                      { colSpan: 21, className: 'tdl-empty-cell' },
                       'Memuat data Item Registration follow-up...'
                     )
                   )
@@ -2255,7 +2413,7 @@
                     null,
                     h(
                       'td',
-                      { colSpan: 15, className: 'tdl-empty-cell' },
+                      { colSpan: 21, className: 'tdl-empty-cell' },
                       'Tidak ada data Item Registration yang cocok dengan filter status/prioritas saat ini.'
                     )
                   )
@@ -2289,7 +2447,9 @@
                         h('span', { className: 'tdl-age-chip ' + ageClass }, item.age_days + 'd')
                       ),
                       h('td', { style: { textAlign: 'center', whiteSpace: 'nowrap' } }, fmtDateShort(item.create_date)),
+                      h('td', { style: { whiteSpace: 'nowrap' } }, item.existing_owner || '-'),
                       h('td', { style: { minWidth: '160px' } }, item.client_or_unit || '-'),
+                      h('td', { style: { whiteSpace: 'nowrap' } }, item.category || '-'),
                       h('td', { style: { textAlign: 'center', fontWeight: 800 } }, item.pic || '-'),
                       h('td', { style: { fontFamily: 'monospace', fontWeight: 700, whiteSpace: 'nowrap' } }, item.so_number || '-'),
                       h(
@@ -2302,13 +2462,41 @@
                         },
                         item.origin_nm || '-'
                       ),
-                      h('td', { style: { fontFamily: 'monospace', textAlign: 'center' } }, item.so_item || '-'),
-                      h('td', { style: { fontFamily: 'monospace', textAlign: 'center' } }, item.product_id || '-'),
+                      h('td', { style: { fontFamily: 'monospace', textAlign: 'center', whiteSpace: 'nowrap' } }, item.pre_reg_recomm_id || '-'),
+                      h('td', { style: { fontFamily: 'monospace', textAlign: 'center', whiteSpace: 'nowrap' } }, item.product_id || '-'),
                       h('td', { style: { minWidth: '180px', fontWeight: 600 } }, item.product_name || '-'),
                       h('td', { style: { minWidth: '180px', maxWidth: '280px' } }, item.specification || '-'),
                       h('td', { style: { minWidth: '140px' } }, item.vendor_or_mfr || '-'),
                       h('td', { style: { textAlign: 'center' } }, item.odr_unit || '-'),
-                      h('td', { style: { minWidth: '140px', maxWidth: '220px' } }, item.remarks || '-')
+                      h('td', { style: { fontFamily: 'monospace', textAlign: 'center', whiteSpace: 'nowrap' } }, item.so_item || '-'),
+                      h('td', { style: { whiteSpace: 'nowrap' } }, item.req_owner || '-'),
+                      h('td', { style: { whiteSpace: 'nowrap' } }, item.req_by || '-'),
+                      h('td', { style: { whiteSpace: 'nowrap' } }, item.sales_pic_name || '-'),
+                      h(
+                        'td',
+                        { className: 'tdl-remarks-cell' },
+                        h('input', {
+                          type: 'text',
+                          key: item.uid + ':' + (item.remarks || ''),
+                          className: 'tdl-remarks-input',
+                          defaultValue: item.remarks || '',
+                          placeholder: 'Isi remarks...',
+                          'aria-label': 'Remarks Req ' + (item.so_number || item.id),
+                          onBlur: (e) => {
+                            const v = e.target.value;
+                            if ((v || '') !== (item.remarks || '')) {
+                              handleSaveRemarks('ir', item.id, v);
+                            }
+                          },
+                          onKeyDown: (e) => {
+                            if (e.key === 'Enter') e.currentTarget.blur();
+                            if (e.key === 'Escape') {
+                              e.currentTarget.value = item.remarks || '';
+                              e.currentTarget.blur();
+                            }
+                          },
+                        })
+                      )
                     );
                   })
             )

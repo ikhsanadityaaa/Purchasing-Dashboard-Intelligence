@@ -32,6 +32,9 @@ div.fixed.inset-0.bg-black\/50.z-\[9999\]{display:none!important}
    Outline biru (blue-600, warna primer app) hanya muncul pada navigasi keyboard
    (:focus-visible), jadi klik mouse tetap bersih tanpa outline. */
 :focus-visible{outline:2px solid #2563eb!important;outline-offset:2px!important}
+/* Ctrl+Click discrete cell selection across all tables */
+td.z-ctrl-selected{background-color:rgba(37,99,235,.16)!important;outline:2px solid #2563eb!important;outline-offset:-2px!important}
+body.z-app-dark td.z-ctrl-selected{background-color:rgba(59,130,246,.28)!important;outline-color:#60a5fa!important}
 /* Desktop: keep sidebar OVER every floating table header/frozen column (9993/9994),
    yet UNDER dialogs (9999+) and full-screen Auto Update overlay. */
 #root{--nav-collapsed:3.5rem;--nav-expanded:13rem}
@@ -65,8 +68,8 @@ div.fixed.inset-0.bg-black\/50.z-\[9999\]{display:none!important}
   
 <script defer src="/desktop/sheet_sync.js?v=19"></script>
 <link rel="stylesheet" href="/desktop/sheet_sync.css?v=19">
-<link rel="stylesheet" href="/desktop/todo_list.css?v=12">
-<script defer src="/desktop/todo_list.js?v=13"></script>
+<link rel="stylesheet" href="/desktop/todo_list.css?v=13">
+<script defer src="/desktop/todo_list.js?v=14"></script>
 <link rel="stylesheet" href="/desktop/vendor_control.css?v=3">
 <script defer src="/desktop/vendor_control.js?v=4"></script>
 <script type="module" src="/assets/index-C9BxB1mr.js?v=desktop-35"></script>
@@ -387,9 +390,38 @@ function unlockColumn(table){
   }
 }
 var drag = null;
+var ctrlTable = null;
+function clearCtrlSelected(){
+  var prev = document.querySelectorAll('td.z-ctrl-selected');
+  for (var i = 0; i < prev.length; i++){
+    prev[i].classList.remove('z-ctrl-selected');
+  }
+  ctrlTable = null;
+}
 document.addEventListener('mousedown', function(e){
   if (e.button !== 0) return;
   var cell = cellOf(e.target);
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey){
+    if (cell && cell.tagName === 'TD' && !isInteractive(e.target)){
+      var tbl = cell.closest ? cell.closest('table') : null;
+      if (tbl){
+        e.preventDefault();
+        if (ctrlTable && ctrlTable !== tbl) clearCtrlSelected();
+        ctrlTable = tbl;
+        cell.classList.toggle('z-ctrl-selected');
+        if (!tbl.querySelector('td.z-ctrl-selected')) ctrlTable = null;
+        try {
+          var sel = window.getSelection && window.getSelection();
+          if (sel && sel.removeAllRanges) sel.removeAllRanges();
+        } catch (_) {}
+        return;
+      }
+    }
+    return;
+  }
+  if (!e.ctrlKey && !e.metaKey){
+    clearCtrlSelected();
+  }
   if (!cell || isInteractive(e.target)) return;
   var row = cell.parentElement;
   var table = row ? (row.closest ? row.closest('table') : null) : null;
@@ -398,10 +430,33 @@ document.addEventListener('mousedown', function(e){
   if (idx < 0) return;
   drag = { table: table, idx: idx, x: e.clientX, y: e.clientY, locked: false };
   if (e.shiftKey){
-    /* Shift+click: seleksi langsung dikunci ke kolom ini */
+    /* Shift+click: seleksi range dikunci ke kolom ini */
     drag.locked = true;
     lockColumn(table, idx);
   }
+}, true);
+document.addEventListener('copy', function(e){
+  var selected = document.querySelectorAll('td.z-ctrl-selected');
+  if (!selected || !selected.length) return;
+  var active = document.activeElement;
+  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)){
+    if (typeof active.selectionStart === 'number' && active.selectionStart !== active.selectionEnd) return;
+  }
+  var vals = [];
+  for (var i = 0; i < selected.length; i++){
+    var td = selected[i];
+    var inp = td.querySelector('input, textarea, select');
+    var v = inp ? (inp.value || '') : (td.innerText || td.textContent || '');
+    v = String(v).replace(/\s+/g, ' ').trim();
+    vals.push(v);
+  }
+  if (vals.length && e.clipboardData){
+    e.clipboardData.setData('text/plain', vals.join('\n'));
+    e.preventDefault();
+  }
+}, true);
+document.addEventListener('keydown', function(e){
+  if (e.key === 'Escape' || e.key === 'Esc') clearCtrlSelected();
 }, true);
 document.addEventListener('mousemove', function(e){
   if (!drag || drag.locked) return;

@@ -1257,6 +1257,51 @@
   color: #FFFFFF;
 }
 
+.tdl-remarks-cell {
+  padding: 0 !important;
+  vertical-align: middle;
+}
+
+.tdl-remarks-input {
+  display: block;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.25rem 0.5rem;
+  font-size: 0.75rem;
+  line-height: 1.3;
+  border: 1px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: #2563EB;
+  outline: none;
+  box-shadow: none;
+  cursor: text;
+}
+
+.tdl-remarks-input:hover {
+  border-color: #93C5FD;
+  background-color: rgba(239, 246, 255, 0.55);
+}
+
+.tdl-remarks-input:focus {
+  border-color: #2563EB;
+  background-color: #FFFFFF;
+}
+
+.tdl-page.is-dark .tdl-remarks-input {
+  color: #93C5FD;
+}
+
+.tdl-page.is-dark .tdl-remarks-input:hover {
+  border-color: #3B82F6;
+  background-color: rgba(30, 58, 138, 0.25);
+}
+
+.tdl-page.is-dark .tdl-remarks-input:focus {
+  border-color: #60A5FA;
+  background-color: #1F2937;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .tdl-page *,
   .tdl-page *::before,

@@ -10463,6 +10463,16 @@ def update_so(so_id):
         # offline queue (edit lama dari user A vs edit baru dari user B).
         so.updated_at = datetime.utcnow()
         db.session.commit()
+        try:
+            with _TODO_LIST_LOCK:
+                for _it in (_TODO_BASE_CACHE.get('so_items') or ()):
+                    if _it.get('id') == so.id:
+                        if 'remarks' in data: _it['remarks'] = clean(so.remarks) or ''
+                        if 'delivery_plan_date' in data:
+                            _it['target_date'] = so.delivery_plan_date.isoformat() if so.delivery_plan_date else ''
+                        break
+        except Exception:
+            pass
         # V62.6: edit remarks/plan date harus langsung terbaca di semua page
         # (Settlement/Pending Delivery memakai SWR cache — invalidasi agar
         # tidak menyajikan nilai lama).
@@ -12482,6 +12492,15 @@ def update_item_registration(item_id):
         # offline queue (edit lama dari user A vs edit baru dari user B).
         item.updated_at = datetime.utcnow()
         db.session.commit()
+        try:
+            with _TODO_LIST_LOCK:
+                for _it in (_TODO_BASE_CACHE.get('ir_items') or ()):
+                    if _it.get('id') == item.id:
+                        if 'remarks' in data: _it['remarks'] = clean(item.remarks) or ''
+                        break
+        except Exception:
+            pass
+        clear_runtime_caches()
         return jsonify({'success': True, 'updated_at': item.updated_at.isoformat() if item.updated_at else None})
     except Exception as e:
         db.session.rollback()
@@ -21739,6 +21758,16 @@ def get_todo_list_data():
         ir_search_q = str(active_cfg.get('ir_search') if 'ir_search' in active_cfg else (active_cfg.get('search') or request.args.get('ir_search') or '')).strip().lower()
         so_status_filter = str(active_cfg.get('so_status_filter') or request.args.get('so_status_filter') or '').strip()
         ir_status_filter = str(active_cfg.get('ir_status_filter') or request.args.get('ir_status_filter') or '').strip()
+        raw_so_status_filters = active_cfg.get('so_status_filters')
+        if isinstance(raw_so_status_filters, list):
+            so_status_filters = [clean(x) for x in raw_so_status_filters if clean(x)]
+        else:
+            so_status_filters = [so_status_filter] if so_status_filter else []
+        raw_ir_status_filters = active_cfg.get('ir_status_filters')
+        if isinstance(raw_ir_status_filters, list):
+            ir_status_filters = [clean(x) for x in raw_ir_status_filters if clean(x)]
+        else:
+            ir_status_filters = [ir_status_filter] if ir_status_filter else []
         so_clients = [clean(x) for x in (active_cfg.get('so_clients') or []) if clean(x)]
         so_vendors = [clean(x) for x in (active_cfg.get('so_vendors') or []) if clean(x)]
         ir_clients = [clean(x) for x in (active_cfg.get('ir_clients') or []) if clean(x)]
@@ -21805,9 +21834,9 @@ def get_todo_list_data():
                     _so_internal_ref_re = re.compile(r'(^|[\s,;]+)2\d{6,}')
                     so_fields = (
                         SOData.id, SOData.so_number, SOData.so_item, SOData.so_status,
-                        SOData.operation_unit_name, SOData.vendor_name, SOData.manufacturer_name,
+                        SOData.operation_unit_name, SOData.vendor_id, SOData.vendor_name, SOData.manufacturer_name,
                         SOData.customer_po_number, SOData.delivery_memo, SOData.so_create_date, SOData.delivery_plan_date,
-                        SOData.pic_name, SOData.sales_amount, SOData.purchasing_amount,
+                        SOData.pic_name, SOData.sales_unit, SOData.sales_price, SOData.sales_amount, SOData.purchasing_amount,
                         SOData.purchasing_price, SOData.so_qty, SOData.purchasing_currency,
                         SOData.purchasing_amount_idr, SOData.product_id, SOData.product_name,
                         SOData.specification, SOData.matched_po_number, SOData.remarks, SOData.currency,
@@ -21858,15 +21887,27 @@ def get_todo_list_data():
                             'so_item': clean(r.so_item) or '',
                             'secondary_no': clean(r.matched_po_number) or clean(r.customer_po_number) or '',
                             'client_or_unit': clean(r.operation_unit_name) or '',
+                            'vendor_id': clean(r.vendor_id) or '',
+                            'vendor_name': clean(r.vendor_name) or '',
+                            'manufacturer_name': clean(r.manufacturer_name) or '',
                             'vendor_or_mfr': clean(r.vendor_name) or clean(r.manufacturer_name) or '',
                             'product_id': clean_product_id(r.product_id) or '',
                             'product_name': clean(r.product_name) or '',
                             'specification': clean(r.specification) or '',
                             'qty': float(r.so_qty or 0),
+                            'sales_unit': clean(r.sales_unit) or '',
+                            'currency': clean(r.currency) or 'IDR',
+                            'sales_price': round(float(r.sales_price or 0), 2),
+                            'sales_amount': round(sales_amt, 2),
+                            'purchasing_currency': clean(r.purchasing_currency) or 'IDR',
+                            'purchasing_price': round(float(r.purchasing_price or 0), 2),
+                            'purchasing_amount_idr': round(pur_idr, 2),
                             'amount_idr': round(amount_idr, 2),
+                            'delivery_memo': clean(r.delivery_memo) or '',
                             'create_date': create_dt.isoformat() if create_dt else '',
                             'target_date': r.delivery_plan_date.isoformat() if r.delivery_plan_date else '',
                             'age_days': age_days,
+                            'aging_label': get_aging_label(age_days),
                             'remarks': clean(r.remarks) or '',
                         })
 
@@ -21880,9 +21921,11 @@ def get_todo_list_data():
                         ItemRegistration.existing_owner, ItemRegistration.client_id, ItemRegistration.client_name,
                         ItemRegistration.operation_unit_name, ItemRegistration.category, ItemRegistration.category_id,
                         ItemRegistration.pic, ItemRegistration.req_no, ItemRegistration.origin_nm,
-                        ItemRegistration.prod_id, ItemRegistration.prod_name, ItemRegistration.spec,
-                        ItemRegistration.mfr_name, ItemRegistration.odr_unit, ItemRegistration.bid_except_type,
-                        ItemRegistration.stock_no, ItemRegistration.registration_date, ItemRegistration.remarks,
+                        ItemRegistration.pre_reg_recomm_id, ItemRegistration.prod_id, ItemRegistration.prod_name,
+                        ItemRegistration.spec, ItemRegistration.mfr_name, ItemRegistration.odr_unit,
+                        ItemRegistration.bid_except_type, ItemRegistration.stock_no,
+                        ItemRegistration.req_owner, ItemRegistration.req_by, ItemRegistration.sales_pic_name,
+                        ItemRegistration.registration_date, ItemRegistration.remarks,
                     )
                     ir_rows = db.session.query(*ir_fields).filter(
                         ~item_registration_kpi_status_expr().in_(list(ITEM_REG_HIDDEN_STATUSES))
@@ -21912,6 +21955,9 @@ def get_todo_list_data():
                             'doc_no': clean(r.req_no) or '-',
                             'so_number': clean(r.req_no) or '',
                             'origin_nm': clean(getattr(r, 'origin_nm', '')) or '',
+                            'existing_owner': clean(r.existing_owner) or '',
+                            'category': source_category_level1(r.category),
+                            'pre_reg_recomm_id': clean(getattr(r, 'pre_reg_recomm_id', '')) or '',
                             'so_item': clean(r.stock_no) or '',
                             'secondary_no': clean_product_id(r.prod_id) or clean(r.stock_no) or '',
                             'client_or_unit': clean(r.operation_unit_name) or clean(r.client_name) or '',
@@ -21921,11 +21967,14 @@ def get_todo_list_data():
                             'specification': clean(r.spec) or '',
                             'qty': 1.0,
                             'odr_unit': clean(r.odr_unit) or '',
+                            'req_owner': clean(getattr(r, 'req_owner', '')) or '',
+                            'req_by': clean(getattr(r, 'req_by', '')) or '',
+                            'sales_pic_name': clean(getattr(r, 'sales_pic_name', '')) or '',
                             'amount_idr': 0.0,
                             'create_date': req_dt.isoformat() if req_dt else '',
                             'target_date': r.registration_date.isoformat() if getattr(r, 'registration_date', None) else '',
                             'age_days': age_days,
-                            'remarks': clean(r.remarks) or clean(r.existing_owner) or clean(r.category) or '',
+                            'remarks': clean(r.remarks) or '',
                         })
 
                     with _TODO_LIST_LOCK:
@@ -22168,9 +22217,10 @@ def get_todo_list_data():
         if pic_live_stats.get('Unassigned') and pic_live_stats['Unassigned']['count'] > 0:
             pic_options.append(pic_live_stats['Unassigned'])
 
+        so_status_set = set(so_status_filters)
         so_status_items = (
-            [x for x in filtered_so_items if x['status'] == so_status_filter]
-            if so_status_filter else filtered_so_items
+            [x for x in filtered_so_items if x['status'] in so_status_set]
+            if so_status_set else filtered_so_items
         )
         so_client_options = sorted({x['client_or_unit'] for x in so_status_items if x.get('client_or_unit')})
         so_vendor_options = sorted({x['vendor_or_mfr'] for x in so_status_items if x.get('vendor_or_mfr')})
@@ -22188,9 +22238,10 @@ def get_todo_list_data():
         so_start = (so_page - 1) * so_per_page
         paged_so_items = table_so_items[so_start:so_start + so_per_page]
 
+        ir_status_set = set(ir_status_filters)
         ir_status_items = (
-            [x for x in filtered_ir_items if x['status'] == ir_status_filter]
-            if ir_status_filter else filtered_ir_items
+            [x for x in filtered_ir_items if x['status'] in ir_status_set]
+            if ir_status_set else filtered_ir_items
         )
         ir_client_options = sorted({x['client_or_unit'] for x in ir_status_items if x.get('client_or_unit')})
         ir_vendor_options = sorted({x['vendor_or_mfr'] for x in ir_status_items if x.get('vendor_or_mfr')})
