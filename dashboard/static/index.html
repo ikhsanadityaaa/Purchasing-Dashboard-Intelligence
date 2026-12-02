@@ -32,9 +32,6 @@ div.fixed.inset-0.bg-black\/50.z-\[9999\]{display:none!important}
    Outline biru (blue-600, warna primer app) hanya muncul pada navigasi keyboard
    (:focus-visible), jadi klik mouse tetap bersih tanpa outline. */
 :focus-visible{outline:2px solid #2563eb!important;outline-offset:2px!important}
-/* Ctrl+Click discrete cell selection across all tables */
-td.z-ctrl-selected{background-color:rgba(37,99,235,.16)!important;outline:2px solid #2563eb!important;outline-offset:-2px!important}
-body.z-app-dark td.z-ctrl-selected{background-color:rgba(59,130,246,.28)!important;outline-color:#60a5fa!important}
 /* Desktop: keep sidebar OVER every floating table header/frozen column (9993/9994),
    yet UNDER dialogs (9999+) and full-screen Auto Update overlay. */
 #root{--nav-collapsed:3.5rem;--nav-expanded:13rem}
@@ -69,7 +66,7 @@ body.z-app-dark td.z-ctrl-selected{background-color:rgba(59,130,246,.28)!importa
 <script defer src="/desktop/sheet_sync.js?v=19"></script>
 <link rel="stylesheet" href="/desktop/sheet_sync.css?v=19">
 <link rel="stylesheet" href="/desktop/todo_list.css?v=13">
-<script defer src="/desktop/todo_list.js?v=14"></script>
+<script defer src="/desktop/todo_list.js?v=15"></script>
 <link rel="stylesheet" href="/desktop/vendor_control.css?v=3">
 <script defer src="/desktop/vendor_control.js?v=4"></script>
 <script type="module" src="/assets/index-C9BxB1mr.js?v=desktop-35"></script>
@@ -390,38 +387,10 @@ function unlockColumn(table){
   }
 }
 var drag = null;
-var ctrlTable = null;
-function clearCtrlSelected(){
-  var prev = document.querySelectorAll('td.z-ctrl-selected');
-  for (var i = 0; i < prev.length; i++){
-    prev[i].classList.remove('z-ctrl-selected');
-  }
-  ctrlTable = null;
-}
 document.addEventListener('mousedown', function(e){
   if (e.button !== 0) return;
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey) return;
   var cell = cellOf(e.target);
-  if ((e.ctrlKey || e.metaKey) && !e.shiftKey){
-    if (cell && cell.tagName === 'TD' && !isInteractive(e.target)){
-      var tbl = cell.closest ? cell.closest('table') : null;
-      if (tbl){
-        e.preventDefault();
-        if (ctrlTable && ctrlTable !== tbl) clearCtrlSelected();
-        ctrlTable = tbl;
-        cell.classList.toggle('z-ctrl-selected');
-        if (!tbl.querySelector('td.z-ctrl-selected')) ctrlTable = null;
-        try {
-          var sel = window.getSelection && window.getSelection();
-          if (sel && sel.removeAllRanges) sel.removeAllRanges();
-        } catch (_) {}
-        return;
-      }
-    }
-    return;
-  }
-  if (!e.ctrlKey && !e.metaKey){
-    clearCtrlSelected();
-  }
   if (!cell || isInteractive(e.target)) return;
   var row = cell.parentElement;
   var table = row ? (row.closest ? row.closest('table') : null) : null;
@@ -434,29 +403,6 @@ document.addEventListener('mousedown', function(e){
     drag.locked = true;
     lockColumn(table, idx);
   }
-}, true);
-document.addEventListener('copy', function(e){
-  var selected = document.querySelectorAll('td.z-ctrl-selected');
-  if (!selected || !selected.length) return;
-  var active = document.activeElement;
-  if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)){
-    if (typeof active.selectionStart === 'number' && active.selectionStart !== active.selectionEnd) return;
-  }
-  var vals = [];
-  for (var i = 0; i < selected.length; i++){
-    var td = selected[i];
-    var inp = td.querySelector('input, textarea, select');
-    var v = inp ? (inp.value || '') : (td.innerText || td.textContent || '');
-    v = String(v).replace(/\s+/g, ' ').trim();
-    vals.push(v);
-  }
-  if (vals.length && e.clipboardData){
-    e.clipboardData.setData('text/plain', vals.join('\n'));
-    e.preventDefault();
-  }
-}, true);
-document.addEventListener('keydown', function(e){
-  if (e.key === 'Escape' || e.key === 'Esc') clearCtrlSelected();
 }, true);
 document.addEventListener('mousemove', function(e){
   if (!drag || drag.locked) return;
@@ -676,8 +622,10 @@ if (document.body) {
 <script id="global-table-range-selection-v632748">
 (function(){
   "use strict";
-  // V63.27.48: Excel-like range selection + multi-cell clipboard copy for every data table.
-  // Normal click = new anchor/single cell. Ctrl/Cmd/Shift + click = rectangular range from anchor.
+  // V63.27.48+: Excel-like selection + multi-cell clipboard copy for every data table.
+  // Normal click = new anchor/single cell.
+  // Shift + click = rectangular range from anchor.
+  // Ctrl/Cmd + click = discrete toggle of ONLY the clicked cell(s).
   var anchorCell = null;
   var anchorTable = null;
   var selectedCells = [];
@@ -752,11 +700,35 @@ if (document.body) {
     var table = cell.closest('table');
     if (!table) return;
 
-    var rangeMode = !!(ev.ctrlKey || ev.metaKey || ev.shiftKey);
+    var isCtrl = !!(ev.ctrlKey || ev.metaKey);
+    var isShift = !!ev.shiftKey;
     var anchorUsable = anchorCell && anchorTable === table && document.documentElement.contains(anchorCell);
 
-    if (rangeMode && anchorUsable) {
+    if (isShift && anchorUsable) {
       setSelected(rectangularRange(table, anchorCell, cell), anchorCell);
+    } else if (isCtrl) {
+      ev.preventDefault();
+      try {
+        var sel = window.getSelection && window.getSelection();
+        if (sel && sel.removeAllRanges) sel.removeAllRanges();
+      } catch (_) {}
+      if (anchorTable !== table) {
+        anchorCell = cell;
+        anchorTable = table;
+        setSelected([cell], cell);
+      } else {
+        var existing = selectedCells.filter(function(c){ return c && document.documentElement.contains(c); });
+        var idx = existing.indexOf(cell);
+        if (idx >= 0) {
+          existing.splice(idx, 1);
+          setSelected(existing, existing.length ? existing[existing.length - 1] : null);
+          anchorCell = existing.length ? existing[existing.length - 1] : null;
+        } else {
+          existing.push(cell);
+          anchorCell = cell;
+          setSelected(existing, cell);
+        }
+      }
     } else {
       anchorCell = cell;
       anchorTable = table;
@@ -782,17 +754,21 @@ if (document.body) {
       if (pos) positions.push({cell:cell, row:pos.row, col:pos.col});
     });
     if (!positions.length) return '';
-    var r0 = Math.min.apply(null, positions.map(function(p){ return p.row; }));
-    var r1 = Math.max.apply(null, positions.map(function(p){ return p.row; }));
-    var c0 = Math.min.apply(null, positions.map(function(p){ return p.col; }));
-    var c1 = Math.max.apply(null, positions.map(function(p){ return p.col; }));
+    var rowSet = Array.from(new Set(positions.map(function(p){ return p.row; }))).sort(function(a,b){ return a-b; });
+    var colSet = Array.from(new Set(positions.map(function(p){ return p.col; }))).sort(function(a,b){ return a-b; });
     var lookup = new Map();
     positions.forEach(function(p){ lookup.set(p.row + ':' + p.col, p.cell); });
     var lines = [];
-    for (var r=r0; r<=r1; r++) {
+    for (var ri=0; ri<rowSet.length; ri++) {
+      var r = rowSet[ri];
       var values = [];
-      for (var c=c0; c<=c1; c++) {
-        values.push(cellCopyText(lookup.get(r + ':' + c)));
+      for (var ci=0; ci<colSet.length; ci++) {
+        var c = colSet[ci];
+        if (lookup.has(r + ':' + c)) {
+          values.push(cellCopyText(lookup.get(r + ':' + c)));
+        } else if (colSet.length > 1) {
+          values.push('');
+        }
       }
       lines.push(values.join('\t'));
     }

@@ -519,8 +519,8 @@
     const [error, setError] = React.useState('');
     const [payload, setPayload] = React.useState(null);
 
-    useWindowStickyHeader(React, soTableWrapRef, darkMode, [payload, activeSoCard, soPerPage, soPage, colWidths.so]);
-    useWindowStickyHeader(React, irTableWrapRef, darkMode, [payload, activeIrCard, irPerPage, irPage, colWidths.ir]);
+    useWindowStickyHeader(React, soTableWrapRef, darkMode, [payload, activeSoCards, soPerPage, soPage, colWidths.so]);
+    useWindowStickyHeader(React, irTableWrapRef, darkMode, [payload, activeIrCards, irPerPage, irPage, colWidths.ir]);
 
     // Hydrate saved preferences from disk on initial mount
     React.useEffect(() => {
