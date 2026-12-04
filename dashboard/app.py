@@ -3851,6 +3851,7 @@ def _ensure_performance_indexes():
         "CREATE INDEX IF NOT EXISTS idx_so_op_unit ON so_data (operation_unit_name)",
         "CREATE INDEX IF NOT EXISTS idx_so_pic_name ON so_data (pic_name)",
         "CREATE INDEX IF NOT EXISTS idx_so_vendor_name ON so_data (vendor_name)",
+        "CREATE INDEX IF NOT EXISTS idx_so_vendor_mfr_price ON so_data (vendor_name, manufacturer_name, purchasing_price, purchasing_amount)",
         "CREATE INDEX IF NOT EXISTS idx_so_item ON so_data (so_item)",
         "CREATE INDEX IF NOT EXISTS idx_so_product_id ON so_data (product_id)",
         "CREATE INDEX IF NOT EXISTS idx_so_customer_po ON so_data (customer_po_number)",
@@ -7056,10 +7057,14 @@ def _build_brand_handling_index():
     if cached and BRAND_HANDLING_CACHE.get('expires_at') and BRAND_HANDLING_CACHE['expires_at'] > now:
         return cached
 
-    so_rows = SOData.query.filter(
-        SOData.vendor_name.isnot(None),
-        SOData.manufacturer_name.isnot(None),
-    ).all()
+    so_rows = db.session.execute(text("""
+        SELECT vendor_name, manufacturer_name,
+               MIN(COALESCE(NULLIF(purchasing_price, 0), NULLIF(purchasing_amount, 0), 0)) AS min_price
+        FROM so_data
+        WHERE vendor_name IS NOT NULL AND vendor_name != ''
+          AND manufacturer_name IS NOT NULL AND manufacturer_name != ''
+        GROUP BY vendor_name, manufacturer_name
+    """)).fetchall()
     _t1 = _time.time()
 
     vendor_to_brands = {}
@@ -7069,14 +7074,14 @@ def _build_brand_handling_index():
     def _normalize(s):
         return _norm_re.sub('', (s or '').strip().lower())
 
-    for so in so_rows:
-        vn = (so.vendor_name or '').strip()
-        mn = (so.manufacturer_name or '').strip()
+    for raw_vn, raw_mn, raw_price in so_rows:
+        vn = (raw_vn or '').strip()
+        mn = (raw_mn or '').strip()
         if not vn or not mn: continue
         vn_lower = vn.lower()
         mn_lower = mn.lower()
         vendor_to_brands.setdefault(vn_lower, set()).add(mn)
-        price = so.purchasing_price or so.purchasing_amount or 0
+        price = float(raw_price or 0)
         if mn_lower not in brand_to_vendors:
             brand_to_vendors[mn_lower] = {}
         if vn_lower not in brand_to_vendors[mn_lower] or price < brand_to_vendors[mn_lower][vn_lower]:

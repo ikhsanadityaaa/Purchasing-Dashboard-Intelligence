@@ -518,6 +518,86 @@
   color: #E5E7EB;
 }
 
+.vc-suggest-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 220px;
+  overflow-y: auto;
+  border: 1px solid #E5E7EB;
+  border-radius: 0.5rem;
+  background-color: #FFFFFF;
+}
+
+.vc-page.is-dark .vc-suggest-list {
+  border-color: #374151;
+  background-color: #111827;
+}
+
+.vc-suggest-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  width: 100%;
+  padding: 0.375rem 0.625rem;
+  border: none;
+  border-bottom: 1px solid #F3F4F6;
+  background: transparent;
+  color: #1F2937;
+  font-size: 0.75rem;
+  text-align: left;
+  cursor: pointer;
+}
+
+.vc-suggest-item:last-child {
+  border-bottom: none;
+}
+
+.vc-suggest-item:hover {
+  background-color: #EFF6FF;
+  color: #1D4ED8;
+}
+
+.vc-page.is-dark .vc-suggest-item {
+  border-bottom-color: #1F2937;
+  color: #E5E7EB;
+}
+
+.vc-page.is-dark .vc-suggest-item:hover {
+  background-color: #1E3A8A;
+  color: #FFFFFF;
+}
+
+.vc-suggest-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 500;
+}
+
+.vc-suggest-tag {
+  flex-shrink: 0;
+  padding: 0.0625rem 0.375rem;
+  border-radius: 9999px;
+  font-size: 0.625rem;
+  font-weight: 700;
+}
+
+.vc-suggest-tag.is-brand {
+  background-color: #DBEAFE;
+  color: #1D4ED8;
+}
+
+.vc-suggest-tag.is-vendor {
+  background-color: #FEF3C7;
+  color: #B45309;
+}
+
+.vc-suggest-tag.is-alamat {
+  background-color: #DCFCE7;
+  color: #15803D;
+}
+
 .vc-brand-wrap {
   display: flex;
   flex-wrap: wrap;

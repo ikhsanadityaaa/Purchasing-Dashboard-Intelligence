@@ -574,6 +574,49 @@
 
     const missingAddressIdsOnPage = rows.filter((r) => !r.city_province).map((r) => r.id).slice(0, 10);
 
+    const searchSuggestions = React.useMemo(() => {
+      if (openPop !== 'search') return [];
+      const raw = String(searchDraft || '');
+      const parts = raw.split(/[,;\n]/);
+      const activeTerm = (parts[parts.length - 1] || '').trim().toLowerCase();
+      if (!activeTerm) return [];
+      const out = [];
+      const seen = new Set();
+      const pushMatches = (list, type, isPrefix) => {
+        for (let i = 0; i < list.length && out.length < 12; i++) {
+          const val = String(list[i] || '').trim();
+          if (!val) continue;
+          const low = val.toLowerCase();
+          const matched = isPrefix ? low.startsWith(activeTerm) : (!low.startsWith(activeTerm) && low.includes(activeTerm));
+          if (!matched) continue;
+          const key = type + ':' + low;
+          if (seen.has(key)) continue;
+          seen.add(key);
+          out.push({ value: val, type });
+        }
+      };
+      pushMatches(brandOptions, 'Brand', true);
+      pushMatches(vendorOptions, 'Vendor', true);
+      pushMatches(locationOptions, 'Alamat', true);
+      if (out.length < 12) {
+        pushMatches(brandOptions, 'Brand', false);
+        pushMatches(vendorOptions, 'Vendor', false);
+        pushMatches(locationOptions, 'Alamat', false);
+      }
+      return out;
+    }, [openPop, searchDraft, brandOptions, vendorOptions, locationOptions]);
+
+    const applySearchSuggestion = (val) => {
+      const raw = String(searchDraft || '');
+      const match = raw.match(/^([\s\S]*[,;\n]\s*)?[^,;\n]*$/);
+      const prefix = match && match[1] ? match[1] : '';
+      const next = (prefix + val).trim();
+      setSearchDraft(next);
+      setPage(1);
+      setSearchApplied(next);
+      setOpenPop(null);
+    };
+
     const columns = [
       ['No', (r, i) => (page - 1) * perPage + i + 1],
       ['Vendor Name', (r) => r.vendor_name],
@@ -649,11 +692,41 @@
                           id: 'vc-search-input',
                           rows: 3,
                           className: 'vc-textarea',
-                          placeholder: 'Bisa lebih dari 1 (pisahkan koma atau baris baru):\nOmron, SMC\nBekasi\nPT Contoh',
+                          placeholder: 'Ketik untuk lihat suggestion (pisahkan koma/baris baru untuk banyak kata):\nOmron, SMC\nBekasi\nPT Contoh',
                           value: searchDraft,
                           autoFocus: true,
                           onChange: (e) => setSearchDraft(e.target.value),
+                          onKeyDown: (e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) {
+                              e.preventDefault();
+                              setPage(1);
+                              setSearchApplied(searchDraft.trim());
+                              setOpenPop(null);
+                            }
+                          },
                         }),
+                        searchSuggestions.length > 0
+                          ? h(
+                              'div',
+                              { className: 'vc-suggest-list', role: 'listbox', 'aria-label': 'Saran pencarian' },
+                              searchSuggestions.map((sg) =>
+                                h(
+                                  'button',
+                                  {
+                                    key: sg.type + ':' + sg.value,
+                                    type: 'button',
+                                    className: 'vc-suggest-item',
+                                    onMouseDown: (e) => {
+                                      e.preventDefault();
+                                      applySearchSuggestion(sg.value);
+                                    },
+                                  },
+                                  h('span', { className: 'vc-suggest-text' }, sg.value),
+                                  h('span', { className: 'vc-suggest-tag is-' + sg.type.toLowerCase() }, sg.type)
+                                )
+                              )
+                            )
+                          : null,
                         h(
                           'div',
                           { style: { display: 'flex', justifyContent: 'flex-end', gap: '0.5rem' } },
